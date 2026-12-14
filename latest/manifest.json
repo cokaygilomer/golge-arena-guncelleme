@@ -1,0 +1,73 @@
+{
+ "version": "1.3.0",
+ "minShell": 1,
+ "date": "2026-12-14T19:29:41.404Z",
+ "page": "https://github.com/cokaygilomer/golge-arena-guncelleme/releases/latest",
+ "files": [
+  {
+   "path": "fonts/kanit-latin-400-normal.woff2",
+   "sha256": "1e856b3a04f93a23ec758ad37750f4dcfbde02334fd30358d02d5d4db3052bf2",
+   "size": 19300
+  },
+  {
+   "path": "fonts/kanit-latin-600-normal.woff2",
+   "sha256": "c3c4f89f25c7c8343a8b8ce0a120fe2c419809a1e92cc9313cbb5a36fb10a411",
+   "size": 19496
+  },
+  {
+   "path": "fonts/kanit-latin-800-normal.woff2",
+   "sha256": "69135716e3246d03252eedbc4b49092fd07b1691211dd5c8e6a099efaa2e1e59",
+   "size": 19400
+  },
+  {
+   "path": "fonts/kanit-latin-ext-400-normal.woff2",
+   "sha256": "0bf36bd27ae03a64dfb971cf1adabadc6ebd73592fdf99a218f6b02d0f2f1663",
+   "size": 20084
+  },
+  {
+   "path": "fonts/kanit-latin-ext-600-normal.woff2",
+   "sha256": "b069fcda825a4946f5b4dd37a824ae176cefd889c1a400afdc5efc9d39e72bf9",
+   "size": 19900
+  },
+  {
+   "path": "fonts/kanit-latin-ext-800-normal.woff2",
+   "sha256": "4231feb5aefc50d731536b8d8b39573199fcad0b909d18fadd951bc37a38d8e5",
+   "size": 20168
+  },
+  {
+   "path": "fonts/OFL-Kanit.txt",
+   "sha256": "0c796c259354fbbc1a5041e468085d219519b3fd93f4e882bcb21ed602dbcca8",
+   "size": 6105
+  },
+  {
+   "path": "fonts/OFL-Shojumaru.txt",
+   "sha256": "298cb6d8876e1e70d0aae57aed88d918c505e85a5d5011fab82608c1c91ce3ee",
+   "size": 4430
+  },
+  {
+   "path": "fonts/shojumaru-latin-400-normal.woff2",
+   "sha256": "93aacac017547b48c913c938344807f9fdf08f28d3b7d956b22ce066452bf0af",
+   "size": 24656
+  },
+  {
+   "path": "fonts/shojumaru-latin-ext-400-normal.woff2",
+   "sha256": "7109db6434e73e8bf885fe5f6150f24d5b1e680f266a5d909f60d49ef2eb1a7f",
+   "size": 11752
+  },
+  {
+   "path": "game.js",
+   "sha256": "c8e4635d7b1662bbcda8d8af2e6da110441416c2a97958c50886fcc75178f853",
+   "size": 122767
+  },
+  {
+   "path": "index.html",
+   "sha256": "3573c1ab4c41a73f03597c45259cb5e065c0a66e9e7ea049823990f61cbb6d54",
+   "size": 12481
+  },
+  {
+   "path": "version.json",
+   "sha256": "40e2497240f20d5a2503c8878608960b1205cdcb92c8612f80c9e5ffeec23bc7",
+   "size": 19
+  }
+ ]
+}
