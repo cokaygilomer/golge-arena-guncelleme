@@ -1,6 +1,6 @@
 'use strict';
 {
-const GAME_VERSION = "1.3.1";
+const GAME_VERSION = "1.4.0";
 /* ---- data.js ---- */
 /* ===================== DİL ===================== */
 let LANG='tr';
@@ -13,6 +13,13 @@ const T={
  buy:['Aç','Unlock'],owned:['Açık','Unlocked'],needXP:['XP yetmiyor','Not enough XP'],totalXP:['Toplam kazanılan','Total earned'],rank:['Rütbe','Rank'],
  pathFight:['Dövüş','Fight'],pathOver:['YOL BİTTİ','RUN OVER'],pathRun:['Bu yolda','This run'],pathWins:['zafer','wins'],pathRestart:['Yeni yol','New run'],pathNext:['Sonraki dövüş','Next fight'],pathBest:['En uzun seri','Best streak'],
  startLvl:['Başlangıç zorluğu','Starting difficulty'],pathHint:['Zorluk her 2 zaferde artar. Her 5. dövüş boss: çift XP. Zor rakip = daha çok XP.','Difficulty rises every 2 wins. Every 5th fight is a boss: double XP. Harder rivals = more XP.'],
+ searching:['Oda aranıyor…','Searching for a room…'],roomFull:['Oda dolu','Room is full'],playerJoined:['odaya katıldı','joined'],playerLeft:['ayrıldı','left'],playerLeftBot:['ayrıldı, yerine bot geçti','left, a bot took over'],
+ quick:['⚡ Hızlı eşleşme (2v2)','⚡ Quick match (2v2)'],quickD:['Boş yeri olan bir 2v2 odasına girersin; yoksa oda kurulur ve gelenleri beklersin (boş yerlerde botlar oynar).','Joins an open 2v2 room, or creates one and waits (bots fill empty seats).'],
+ friendsRoom:['Arkadaşlarla oda kur','Create friends room'],publicRoom:['Herkese açık oda kur','Create public room'],bots:['Boş yerlere bot','Bots fill seats'],botLvl:['Bot zorluğu','Bot difficulty'],
+ joinTeam:['Bu takıma geç','Join this team'],emptySeat:['Boş','Empty'],botSeat:['Bot','Bot'],onlineMode:['Mod','Mode'],inGameWait:['Odada maç sürüyor, bitince sen de katılırsın.','A match is in progress, you will join the next one.'],
+ teamTip:['İpucu: arkadaşınla aynı takıma geçin; karşı takımı başka oyuncular ya da botlar doldurur.','Tip: get on the same team as your friend; other players or bots fill the other side.'],
+ teams:['Takım modu','Teams'],ffa:['Herkes tek','Free for all'],t2v2:['2v2 takım','2v2 teams'],teamRed:['Kırmızı Takım','Red Team'],teamBlue:['Mavi Takım','Blue Team'],
+ teamWins:['kazandı!','wins!'],preset2v2:['⚡ 2v2: biz ikimiz vs botlar','⚡ 2v2: us two vs bots'],preset2v2b:['⚡ 2v2: ben + bot vs botlar','⚡ 2v2: me + bot vs bots'],needTeams:['Her takımda en az 1 dövüşçü olmalı','Each team needs at least 1 fighter'],
  whatsNew:['Yenilikler','What’s new'],updDone:['Oyun güncellendi:','Game updated:'],updNeed:['Yeni sürüm var','New version available'],updNeedD:['Bu güncelleme için oyunu bir kez yeniden indirmen gerekiyor.','This update needs a one-time full download.'],
  packs:['XP paketleri','XP packs'],packsD:['Tüm karakterler oynayarak da açılır. Paketler sadece hızlandırır.','Every fighter can be unlocked by playing. Packs only speed things up.'],
  packBuy:['Steam’de satın al','Buy on Steam'],packOwned:['Alındı','Owned'],packSoon:['Yakında','Coming soon'],packNoSteam:['Steam açık olmalı','Steam must be running'],
@@ -156,6 +163,7 @@ const TIPS=[
 ];
 /* Güncelleme notları: oyun bu sürüme güncellenince "Yenilikler" olarak gösterilir */
 const NOTES={
+ '1.4.0':['YENİ: 2v2 takım modu! Hızlı Dövüş’te arkadaşınla botlara karşı','NEW: 2v2 teams! Team up with a friend vs bots in Versus','Online artık 4 kişilik: arkadaşınla takım ol, boş yerleri botlar doldursun','Online now has 4 players: team up, bots fill empty seats','Hızlı eşleşme ve herkese açık odalar (Steam)','Quick match and public rooms (Steam)'],
  '1.3.1':['Ana menüde her açılışta yeni bir ipucu','A new tip on the main menu every launch','Güncellemeden sonra yenilikler gösteriliyor','What’s new is shown after an update']
 };
 const ACH=[
@@ -346,13 +354,21 @@ const cam={x:0,y:-120,z:.8};
 const SHUR={dmg:3,kb:3.2,gr:.035,ang:18,k:'shur'};
 const BOMB={dmg:16,kb:8,gr:.13,ang:50,k:'bomb'};
 
+/* ---------- takımlar ---------- */
+const TEAMC=['#ff4a3d','#4fb3ff'];
+const sideOf=f=>match&&match.teams?f.team:100+f.i;          // takım modunda takım, değilse herkes kendi tarafı
+const foe=(a,b)=>a!==b&&sideOf(a)!==sideOf(b);              // takım arkadaşına hasar yok
+function sideRep(s){ // bir tarafın "temsilcisi": önce yerel oyuncu, sonra en çok KO yapan
+ const m=fighters.filter(f=>sideOf(f)===s);
+ return m.find(f=>f.human&&!f.remote)||m.sort((a,b)=>(b.kos-b.falls)-(a.kos-a.falls))[0]||null;
+}
 function setStage(i){
  ST=STAGES[i];MAIN=ST.main;SOFT=ST.soft;
  for(const s of SOFT){s.x1=s.bx1;s.x2=s.bx2;s.dx=0;}
 }
 function mkF(i,slot){
  const ch=CHARS[slot.ch],sc=ch.scale,human=slot.type==='p1'||slot.type==='p2';
- return{i,slot,ch,moves:buildMoves(ch),col:ch.pal[slot.pal||0],body:ch.body,skin:ch.skin,
+ return{i,slot,ch,moves:buildMoves(ch),col:ch.pal[slot.pal||0],team:match.teams?(slot.team|0):-1,ui:match.teams?TEAMC[slot.team|0]:ch.pal[slot.pal||0],body:ch.body,skin:ch.skin,
   ai:slot.type==='cpu'||slot.type==='dummy',lvl:slot.lvl==null?2:slot.lvl,dummy:slot.type==='dummy',remote:slot.type==='remote',human,
   pidx:slot.type==='p2'?1:0,merge:false,tag:slot.tag||'',
   hw:HW0*sc,hh:HH0*sc,x:0,y:0,vx:0,vy:0,facing:1,onGround:false,plat:null,jumps:ch.jumps,pct:0,stocks:match.rules.stocks,dead:false,deadT:0,
@@ -362,11 +378,13 @@ function mkF(i,slot){
 }
 function placeSpawn(f,i,n){
  const xs=n<=2?[-240,240]:[-260,260,-90,90],k=(MAIN.x2-MAIN.x1)/800;
- f.x=xs[i]*k;f.y=MAIN.y1;f.vx=f.vy=0;f.facing=f.x<0?1:-1;f.onGround=true;f.plat=MAIN;
+ if(match.teams){const mates=fighters.filter(g=>g.team===f.team),j=mates.indexOf(f);f.x=(f.team?1:-1)*(j?90:260)*k;}
+ else f.x=xs[i]*k;f.y=MAIN.y1;f.vx=f.vy=0;f.facing=f.x<0?1:-1;f.onGround=true;f.plat=MAIN;
 }
 function startMatch(cfg){
  initAudio();
  match=cfg;
+ match.teams=!!cfg.teams;
  match.stage=cfg.stageI<0?Math.floor(Math.random()*STAGES.length):cfg.stageI;
  setStage(match.stage);
  const act=cfg.slots.filter(s=>s.type!=='off');
@@ -577,7 +595,7 @@ function checkHits(){
   if(f.dead)continue;
   const b=hitbox(f);if(!b)continue;
   for(const tg of fighters){
-   if(tg===f||tg.dead||tg.inv>0||f.atk.hit.has(tg))continue;
+   if(!foe(f,tg)||tg.dead||tg.inv>0||f.atk.hit.has(tg))continue;
    if(hurtOverlap(tg,b)){
     f.atk.hit.add(tg);
     const mult=1+(f.atk.chg||0)/45*.55;
@@ -591,7 +609,7 @@ function inMain(x,y){return x>MAIN.x1&&x<MAIN.x2&&y>MAIN.y1&&y<MAIN.y2;}
 function explode(x,y,owner){
  fxBoom(x,y);netEv({k:'x',x:x|0,y:y|0});
  for(const f of fighters){
-  if(f.dead||f.inv>0)continue;
+  if(f.dead||f.inv>0||(owner&&owner!==f&&!foe(owner,f)))continue;
   const cy=f.y-f.hh/2;
   if(Math.hypot(f.x-x,cy-y)<95+f.hw)applyHit(owner,f,BOMB,1,Math.sign(f.x-x)||1,(f.x+x)/2,(cy+y)/2);
  }
@@ -603,7 +621,7 @@ function stepProjs(){
    p.x+=p.vx;p.life--;p.rot+=.5;
    if(p.life<=0||inMain(p.x,p.y))gone=true;
    if(!gone)for(const tg of fighters){
-    if(tg===p.owner||tg.dead||tg.inv>0)continue;
+    if(tg===p.owner||(p.owner&&!foe(p.owner,tg))||tg.dead||tg.inv>0)continue;
     if(Math.abs(tg.x-p.x)<tg.hw+8&&p.y>tg.y-tg.hh&&p.y<tg.y){applyHit(p.owner,tg,SHUR,1,Math.sign(p.vx),p.x,p.y);freeze=3;gone=true;break;}
    }
    if(gone){sparks(p.x,p.y,'#cfd6e6',5,4);projs.splice(i,1);}
@@ -614,7 +632,7 @@ function stepProjs(){
    if(inMain(p.x,p.y)){p.vx*=-.5;p.x+=p.vx*2;}
    let boom=p.life<=0;
    if(!boom)for(const tg of fighters){
-    if(tg.dead||tg.inv>0||(tg===p.owner&&p.arm>0))continue;
+    if(tg.dead||tg.inv>0||(tg===p.owner&&p.arm>0)||(p.owner&&tg!==p.owner&&!foe(p.owner,tg)))continue;
     if(Math.abs(tg.x-p.x)<tg.hw+8&&p.y>tg.y-tg.hh-6&&p.y<tg.y+4){boom=true;break;}
    }
    if(boom){projs.splice(i,1);explode(p.x,p.y,p.owner);}
@@ -665,8 +683,8 @@ function checkKO(f){
   else if(f.stocks<=0){state='end';endT=110;}
   return;
  }
- const alive=fighters.filter(g=>g.stocks>0);
- if(match.rules.mode!=='time'||sudden){if(alive.length<=1&&state==='fight'){state='end';endT=110;}}
+ const sides=new Set(fighters.filter(g=>g.stocks>0).map(sideOf));
+ if(match.rules.mode!=='time'||sudden){if(sides.size<=1&&state==='fight'){state='end';endT=110;}}
 }
 function respawn(f){
  if(match.type==='survival'&&f.ai){
@@ -676,26 +694,27 @@ function respawn(f){
   const nf=mkF(f.i,{type:'cpu',ch:nc.idx,pal:Math.floor(Math.random()*3),lvl:lv});
   nf.stocks=99;Object.assign(f,nf);
  }
- Object.assign(f,{dead:false,x:f.i%2?120:-120,y:-520,vx:0,vy:0,pct:0,inv:120,hitstun:0,atk:null,lag:0,dodge:0,jumps:f.ch.jumps,recUsed:false,airDodgeUsed:false,onGround:false,plat:null,ammo:2,ammoT:0,lastHitBy:null});
+ Object.assign(f,{dead:false,x:(match.teams?f.team:f.i%2)?120:-120,y:-520,vx:0,vy:0,pct:0,inv:120,hitstun:0,atk:null,lag:0,dodge:0,jumps:f.ch.jumps,recUsed:false,airDodgeUsed:false,onGround:false,plat:null,ammo:2,ammoT:0,lastHitBy:null});
  ring(f.x,f.y-36,f.col,50);
 }
+function sideScores(){const sc=new Map();for(const f of fighters){const s=sideOf(f);sc.set(s,(sc.get(s)||0)+f.kos-f.falls);}return sc;}
 function timeUp(){
- const score=f=>f.kos-f.falls;
- const best=Math.max(...fighters.map(score)),top=fighters.filter(f=>score(f)===best);
+ const sc=sideScores(),best=Math.max(...sc.values()),top=[...sc.keys()].filter(s=>sc.get(s)===best);
  if(top.length===1){state='end';endT=110;wtext(cam.x,cam.y-60,t('timeUp'),'#ffd166',70);return;}
  sudden=true;wtext(cam.x,cam.y-60,t('suddenDeath'),'#ff4a3d',64);
- for(const f of fighters){if(top.includes(f)){f.stocks=1;f.pct=150;}else{f.stocks=0;f.dead=true;f.deadT=99999;}}
+ for(const f of fighters){if(top.includes(sideOf(f))){f.stocks=1;f.pct=150;f.dead=false;}else{f.stocks=0;f.dead=true;f.deadT=99999;}}
 }
 
 /* ---------- maç sonu ---------- */
-function winnerOf(){
- if(match.rules.mode==='time'&&!sudden){const sc=f=>f.kos-f.falls;const b=Math.max(...fighters.map(sc)),top=fighters.filter(f=>sc(f)===b);return top.length===1?top[0]:null;}
- const alive=fighters.filter(f=>f.stocks>0);return alive.length===1?alive[0]:null;
+function winSide(){
+ if(match.rules.mode==='time'&&!sudden){const sc=sideScores(),b=Math.max(...sc.values()),top=[...sc.keys()].filter(s=>sc.get(s)===b);return top.length===1?top[0]:null;}
+ const sides=new Set(fighters.filter(f=>f.stocks>0).map(sideOf));return sides.size===1?[...sides][0]:null;
 }
+function winnerOf(){const s=winSide();return s==null?null:sideRep(s);}
 function finishMatch(){
  state='over';
  const w=winnerOf();
- const info={winner:w,type:match.type};
+ const info={winner:w,type:match.type,winTeam:match.teams&&w?w.team:null};
  const locals=fighters.filter(f=>f.human&&!f.remote);
  if(w&&w.human&&!w.remote&&match.type!=='training'){
   const cpus=fighters.filter(f=>f.ai);
@@ -749,7 +768,7 @@ function unlockAch(id){
  const got=store.get('ach',[]);if(got.includes(id))return;
  got.push(id);store.set('ach',got);
  const a=ACH.find(x=>x.id===id);if(a&&typeof toastAch==='function')toastAch(a);
- if(window.native&&window.native.steamAch)window.native.steamAch(id);
+ if(NATIVE)NATIVE.steamAch(id);
 }
 
 /* ---------- ana adım ---------- */
@@ -793,7 +812,7 @@ const AIL=[
 ];
 function aiTarget(f){
  let best=null,bd=1e9;
- for(const o of fighters){if(o===f||o.dead)continue;const d=Math.hypot(o.x-f.x,o.y-f.y);if(d<bd){bd=d;best=o;}}
+ for(const o of fighters){if(!foe(f,o)||o.dead)continue;const d=Math.hypot(o.x-f.x,o.y-f.y);if(d<bd){bd=d;best=o;}}
  return best;
 }
 function aiRecover(f,h,press){
@@ -1146,12 +1165,12 @@ function drawHud(){
  fighters.forEach((f,i)=>{
   const x=sx+i*(cw+14);
   ctx.fillStyle='rgba(10,6,20,.8)';ctx.beginPath();ctx.roundRect(x,y,cw,78,12);ctx.fill();
-  ctx.fillStyle=f.col;ctx.fillRect(x,y+10,5,58);
+  ctx.fillStyle=f.ui;ctx.fillRect(x,y+10,5,58);
   ctx.fillStyle='#d9cfe9';ctx.font='600 14px '+FONT;ctx.textAlign='left';
   ctx.fillText((fLabel(f)+' · '+f.name).slice(0,26),x+16,y+22);
   const sh=f.flash>0?rand(-3,3):0;
   ctx.fillStyle=f.dead?'#666':pctColor(f.pct);ctx.font='800 36px '+FONT;ctx.fillText(f.dead?'—':Math.floor(f.pct)+'%',x+16+sh,y+62+sh);
-  if(f.stocks<20)for(let s=0;s<f.stocks;s++){ctx.fillStyle=f.col;ctx.beginPath();ctx.arc(x+cw-18-s*16,y+38,5.5,0,7);ctx.fill();}
+  if(f.stocks<20)for(let s=0;s<f.stocks;s++){ctx.fillStyle=f.ui;ctx.beginPath();ctx.arc(x+cw-18-s*16,y+38,5.5,0,7);ctx.fill();}
   else if(match.rules.mode==='time'&&!sudden){ctx.fillStyle='#ffd166';ctx.font='700 16px '+FONT;ctx.textAlign='right';ctx.fillText((f.kos-f.falls>=0?'+':'')+(f.kos-f.falls),x+cw-12,y+44);ctx.textAlign='left';}
   for(let a=0;a<2;a++){ctx.fillStyle=a<f.ammo?'#cfd6e6':'rgba(255,255,255,.15)';ctx.save();ctx.translate(x+cw-20-a*18,y+62);ctx.rotate(.4);ctx.fillRect(-5,-1.5,10,3);ctx.fillRect(-1.5,-5,3,10);ctx.restore();}
   if(f.item){ctx.fillStyle='#1d1d24';ctx.beginPath();ctx.arc(x+cw-62,y+62,7,0,7);ctx.fill();ctx.fillStyle='#ffb347';ctx.fillRect(x+cw-63,y+51,2,5);}
@@ -1162,8 +1181,8 @@ function drawHud(){
   if(s.x<0||s.x>W||s.y<0||s.y>H){
    const ex=clamp(s.x,30,W-30),ey=clamp(s.y,30,H-120);
    ctx.fillStyle='rgba(10,6,20,.85)';ctx.beginPath();ctx.arc(ex,ey,20,0,7);ctx.fill();
-   ctx.strokeStyle=f.col;ctx.lineWidth=3;ctx.stroke();
-   ctx.fillStyle=f.col;ctx.font='800 13px '+FONT;ctx.textAlign='center';ctx.fillText(Math.floor(f.pct)+'%',ex,ey+5);
+   ctx.strokeStyle=f.ui;ctx.lineWidth=3;ctx.stroke();
+   ctx.fillStyle=f.ui;ctx.font='800 13px '+FONT;ctx.textAlign='center';ctx.fillText(Math.floor(f.pct)+'%',ex,ey+5);
   }
  }
  ctx.textAlign='center';
@@ -1204,8 +1223,9 @@ function render(){
  if(fighters){
   for(const f of fighters){
    if(f.dead)continue;
-   ctx.fillStyle=f.col;ctx.font='700 14px '+FONT;ctx.textAlign='center';
+   ctx.fillStyle=f.ui;ctx.font='700 14px '+FONT;ctx.textAlign='center';
    ctx.fillText(fLabel(f),f.x,f.y-f.hh-30);
+   if(match&&match.teams){ctx.strokeStyle=f.ui;ctx.globalAlpha=.55;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(f.x,f.y+2,f.hw+12,6,0,0,7);ctx.stroke();ctx.globalAlpha=1;}
    ctx.beginPath();ctx.moveTo(f.x-6,f.y-f.hh-24);ctx.lineTo(f.x+6,f.y-f.hh-24);ctx.lineTo(f.x,f.y-f.hh-17);ctx.fill();
   }
   for(const f of fighters)drawNinja(ctx,f);
@@ -1226,31 +1246,49 @@ function render(){
 }
 
 /* ---- online.js ---- */
-/* ===================== ONLINE (oda sahibi yönetir) ===================== */
-const NATIVE=window.native||null;
-const NET={role:null,kind:null,connected:false,lastRx:0,lastTx:0,seq:0,evId:0,events:[],lastEv:0,lastSnap:-1,
- me:{nick:store.get('nick','Ninja'),ch:0,pal:0},opp:null,rules:{mode:'stock',stocks:3,time:3},stageI:-1,cnt:[0,0,0,0,0],lastIn:'',status:'',ips:[],port:7777};
-function netEv(e){if(NET.role!=='host'||!match||!match.online)return;e.i=++NET.evId;NET.events.push(e);if(NET.events.length>12)NET.events.shift();}
-function nsend(o,unrel){if(!NATIVE)return;NET.lastTx=performance.now();NATIVE.send(JSON.stringify(o),unrel);}
-function netReset(){if(NATIVE)NATIVE.close();Object.assign(NET,{role:null,kind:null,connected:false,opp:null,events:[],lastEv:0,lastSnap:-1,seq:0,evId:0,status:''});}
+/* ===================== ONLINE (oda sahibi yönetir, en fazla 4 oyuncu) ===================== */
+// Masaüstü köprüsü (preload, kabuk 2): genel kanallar üzerinden
+const NB=window.native&&window.native.invoke?window.native:null;
+const NATIVE=NB?{
+ quit:()=>NB.send('app:quit'),setFullscreen:on=>NB.send('app:fs',!!on),openUrl:u=>NB.send('app:open',u),
+ steamAch:id=>NB.send('steam:ach',id),steamPacks:()=>NB.invoke('steam:packs'),steamBuy:d=>NB.invoke('steam:buy',d),
+ steamInfo:()=>NB.invoke('steam:info'),lanHost:p=>NB.invoke('net:lanHost',p),lanJoin:(ip,p)=>NB.invoke('net:lanJoin',ip,p),
+ send:(str,unrel,to)=>NB.send('net:send',str,!!unrel,to==null?null:to),close:()=>NB.send('net:close'),kick:id=>NB.send('net:kick',id),
+ steamHost:(pub,data)=>NB.invoke('steam:host',!!pub,data||{}),steamJoin:id=>NB.invoke('steam:join',id),steamInvite:()=>NB.send('steam:invite'),
+ steamLobbies:()=>NB.invoke('steam:lobbies'),steamSetData:d=>NB.send('steam:setData',d),
+ onMsg:cb=>NB.on('net:msg',cb),onStatus:cb=>NB.on('net:status',cb),onSteamJoinReq:cb=>NB.on('steam:joinReq',cb)
+}:null;
+
+const NET={role:null,kind:null,connected:false,myId:0,lastRx:0,lastTx:0,seq:0,evId:0,events:[],lastEv:0,lastSnap:-1,
+ me:{nick:store.get('nick','Ninja'),ch:0,pal:0,team:0},
+ peers:new Map(),          // oda sahibi: id → {id,nick,ch,pal,team,lastRx}
+ players:[],               // lobi listesi (herkes görür): [{id,nick,ch,pal,team}]
+ set:Object.assign({mode:'teams',bots:true,botLvl:2,stocks:3,stage:-1},store.get('netSet',{})),
+ pub:true,cnt:[0,0,0,0,0],lastIn:'',status:'',ips:[],port:7777,lobbies:null,steam:null,myIdx:-1,busy:false};
+const MAXP=4;
+function netEv(e){if(NET.role!=='host'||!match||!match.online)return;e.i=++NET.evId;NET.events.push(e);if(NET.events.length>16)NET.events.shift();}
+function nsend(o,unrel,to){if(!NATIVE)return;NET.lastTx=performance.now();NATIVE.send(JSON.stringify(o),unrel,to);}
+function netReset(){if(NATIVE)NATIVE.close();NET.peers.clear();Object.assign(NET,{role:null,kind:null,connected:false,myId:0,players:[],events:[],lastEv:0,lastSnap:-1,seq:0,evId:0,status:'',busy:false,myIdx:-1});}
 function cleanNick(s){return String(s||'').replace(/[\u0000-\u001f<>&"']/g,'').trim().slice(0,16)||'Ninja';}
+function clampCh(c){c=c|0;if(c<0||c>=CHARS.length)return 0;return c;}
+const inOnlineGame=()=>!!(match&&match.online&&(state==='countdown'||state==='fight'||state==='end'||state==='guest'));
 
 if(NATIVE){
- NATIVE.onMsg(str=>{let m;try{m=JSON.parse(str);}catch(e){return;}if(!m||typeof m!=='object')return;NET.lastRx=performance.now();onNetMsg(m);});
+ NATIVE.onMsg(ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}if(!m||typeof m!=='object')return;onNetMsg(m,ev.from|0);});
  NATIVE.onStatus(s=>{
-  if(s.ev==='joined'){NET.connected=true;NET.lastRx=performance.now();if(NET.role==='guest')sendHello();uiRefreshOnline();}
-  if(s.ev==='left')netPeerLeft();
+  if(s.ev==='joined'&&NET.role==='host')hostPeerJoined(s.id|0);
+  if(s.ev==='left'){if(NET.role==='host')hostPeerLeft(s.id|0);else netHostLost();}
  });
- NATIVE.onSteamJoinReq(id=>{if(state!=='fight'&&state!=='countdown')netSteamJoin(id);});
+ NATIVE.onSteamJoinReq(id=>{if(!inOnlineGame()&&state!=='fight'&&state!=='countdown')netSteamJoin(id);});
 }
-function sendHello(){nsend({t:'hello',v:1,nick:NET.me.nick,ch:NET.me.ch,pal:NET.me.pal});}
-function sendLobby(){if(NET.role==='host')nsend({t:'lobby',v:1,nick:NET.me.nick,ch:NET.me.ch,pal:NET.me.pal,stage:NET.stageI,rules:NET.rules});}
 
+/* ---------- bağlantı kurma ---------- */
+function lobbyData(){return{mode:NET.set.mode,n:String(1+NET.peers.size),busy:NET.busy?'1':'0'};}
 async function netLanHost(){
  netReset();NET.status=t('connecting');uiRefreshOnline();
  const r=await NATIVE.lanHost(NET.port);
  if(!r.ok){NET.status='Hata: '+r.err;uiRefreshOnline();return;}
- NET.role='host';NET.kind='lan';NET.ips=r.ips;NET.status='';uiRefreshOnline();
+ NET.role='host';NET.kind='lan';NET.ips=r.ips;NET.status='';NET.connected=true;hostBroadcastLobby();uiRefreshOnline();
 }
 async function netLanJoin(ip){
  netReset();NET.status=t('connecting');uiRefreshOnline();
@@ -1258,11 +1296,13 @@ async function netLanJoin(ip){
  if(!r.ok){NET.status=(LANG==='en'?'Could not connect: ':'Bağlanılamadı: ')+r.err;uiRefreshOnline();return;}
  NET.role='guest';NET.kind='lan';NET.connected=true;NET.lastRx=performance.now();NET.status='';sendHello();uiRefreshOnline();
 }
-async function netSteamHost(){
+async function netSteamHost(pub){
  netReset();NET.status=t('connecting');uiRefreshOnline();
- const r=await NATIVE.steamHost();
+ NET.pub=!!pub;
+ const r=await NATIVE.steamHost(pub,lobbyData());
  if(!r.ok){NET.status='Steam: '+r.err;uiRefreshOnline();return;}
- NET.role='host';NET.kind='steam';NET.status='';uiRefreshOnline();NATIVE.steamInvite();
+ NET.role='host';NET.kind='steam';NET.status='';NET.connected=true;hostBroadcastLobby();uiRefreshOnline();
+ if(!pub)NATIVE.steamInvite();
 }
 async function netSteamJoin(id){
  netReset();NET.status=t('connecting');uiRefreshOnline();
@@ -1270,42 +1310,128 @@ async function netSteamJoin(id){
  if(!r.ok){NET.status='Steam: '+r.err;uiRefreshOnline();return;}
  NET.role='guest';NET.kind='steam';NET.connected=true;NET.lastRx=performance.now();NET.status='';sendHello();uiRefreshOnline();
 }
-function netLeave(){if(NET.role)nsend({t:'bye'});netReset();}
-function netPeerLeft(){
- if(!NET.role)return;
- const wasHost=NET.role==='host',inGame=state==='countdown'||state==='fight'||state==='end'||state==='guest';
- toast(wasHost?t('oppLeft'):t('hostLeft'));
- if(wasHost&&!inGame){NET.connected=false;NET.opp=null;uiRefreshOnline();return;}
- netReset();
- if(inGame){state='menu';fighters=null;match=null;}
- uiShow('online');
+// Hızlı eşleşme: boş yeri olan herkese açık bir 2v2 odasına katıl, yoksa yenisini kur
+async function netQuick(){
+ if(!NATIVE)return;
+ NET.status=t('searching');uiRefreshOnline();
+ const ls=await NATIVE.steamLobbies();
+ const ok=(ls||[]).filter(l=>l.v==='2'&&l.mode==='teams'&&!l.busy&&l.n<(l.max||4)).sort((a,b)=>b.n-a.n);
+ if(ok.length)netSteamJoin(ok[0].id);
+ else{NET.set.mode='teams';NET.set.bots=true;netSteamHost(true);}
 }
+function netLeave(){if(NET.role)nsend({t:'bye'});netReset();}
+function netHostLost(){
+ if(!NET.role)return;
+ const inGame=inOnlineGame();
+ toast(t('hostLeft'));
+ netReset();
+ if(inGame){state='menu';fighters=null;match=null;startDemo();}
+ uiStack=[['title']];uiShow('online');
+}
+function sendHello(){nsend({t:'hello',v:2,nick:NET.me.nick,ch:NET.me.ch,pal:NET.me.pal,team:NET.me.team});}
 
-function onNetMsg(m){
- if(m.t==='bye'){netPeerLeft();return;}
+/* ---------- oda sahibi: lobi ---------- */
+function teamCount(team,exceptId){let n=NET.me.team===team&&exceptId!==0?1:0;for(const p of NET.peers.values())if(p.hello&&p.team===team&&p.id!==exceptId)n++;return n;}
+function hostPeerJoined(id){
+ if(NET.peers.size>=MAXP-1){NATIVE.kick(id);return;}
+ NET.peers.set(id,{id,nick:'…',ch:0,pal:0,team:0,lastRx:performance.now(),hello:false});
+ NET.busy=inOnlineGame();if(NATIVE&&NET.kind==='steam')NATIVE.steamSetData(lobbyData());
+}
+function hostPeerLeft(id){
+ const p=NET.peers.get(id);if(!p)return;
+ NET.peers.delete(id);
+ toast(p.nick+' '+t('playerLeft'));
+ if(inOnlineGame())hostNoteLeft(p.nick);
+ // maçtaysa yerine bot geçer
+ if(fighters&&match&&match.online){const f=fighters.find(g=>g.slot.pid===id);if(f){f.remote=false;f.ai=true;f.lvl=NET.set.botLvl;f.tag='Bot';f.aiHeld={};}}
+ hostBroadcastLobby();uiRefreshOnline();
+}
+function lobbyList(){
+ const L=[{id:0,nick:NET.me.nick,ch:NET.me.ch,pal:NET.me.pal,team:NET.me.team}];
+ for(const p of NET.peers.values())if(p.hello)L.push({id:p.id,nick:p.nick,ch:p.ch,pal:p.pal,team:p.team});
+ return L;
+}
+function hostBroadcastLobby(){
+ if(NET.role!=='host')return;
+ NET.players=lobbyList();NET.busy=inOnlineGame();
+ nsend({t:'lobby',v:2,players:NET.players,set:NET.set,busy:NET.busy});
+ if(NATIVE&&NET.kind==='steam')NATIVE.steamSetData(lobbyData());
+}
+function sendLobby(){hostBroadcastLobby();}
+
+/* ---------- mesajlar ---------- */
+function onNetMsg(m,from){
+ NET.lastRx=performance.now();
  if(NET.role==='host'){
-  if(m.t==='hello'||m.t==='pick'){NET.connected=true;NET.opp={nick:cleanNick(m.nick),ch:clampCh(m.ch),pal:clamp(m.pal|0,0,2)};if(m.t==='hello')sendLobby();uiRefreshOnline();}
-  else if(m.t==='in'&&match&&match.online&&fighters&&fighters[1]){
-   const f=fighters[1];f.rHeld=m.h|0;
+  const p=NET.peers.get(from);if(!p)return;
+  p.lastRx=performance.now();
+  if(m.t==='bye'){NATIVE.kick(from);hostPeerLeft(from);return;}
+  if(m.t==='hello'||m.t==='pick'){
+   p.nick=cleanNick(m.nick);p.ch=clampCh(m.ch);p.pal=clamp(m.pal|0,0,2);
+   let team=m.team===1?1:0;
+   if(!p.hello){ // yeni gelen: kalabalık olmayan takıma
+    team=teamCount(0,from)<=teamCount(1,from)?0:1;
+    p.hello=true;nsend({t:'welcome',id:from},false,from);toast(p.nick+' '+t('playerJoined'));
+   }else if(NET.set.mode==='teams'&&team!==p.team&&teamCount(team,from)>=2)team=p.team; // dolu takıma geçilemez
+   p.team=team;
+   hostBroadcastLobby();uiRefreshOnline();
+  }
+  else if(m.t==='in'&&match&&match.online&&fighters){
+   const f=fighters.find(g=>g.slot.pid===from&&g.remote);if(!f)return;
+   f.rHeld=m.h|0;
    if(Array.isArray(m.c))for(let k=0;k<5;k++){const v=m.c[k]|0;if(v>f.rCnt[k]){f.buf[PRESS_ACTS[k]]=6;f.rCnt[k]=v;}}
   }
  }else if(NET.role==='guest'){
-  if(m.t==='lobby'){NET.opp={nick:cleanNick(m.nick),ch:clampCh(m.ch),pal:clamp(m.pal|0,0,2)};NET.stageI=m.stage|0;NET.rules=m.rules||NET.rules;if(state!=='guest')uiRefreshOnline();}
+  if(m.t==='bye'||m.t==='full'){if(m.t==='full')NET.status=t('roomFull');netHostLost();return;}
+  if(m.t==='welcome'){NET.myId=m.id|0;uiRefreshOnline();}
+  else if(m.t==='lobby'){
+   NET.players=(Array.isArray(m.players)?m.players:[]).slice(0,MAXP).map(p=>({id:p.id|0,nick:cleanNick(p.nick),ch:clampCh(p.ch),pal:clamp(p.pal|0,0,2),team:p.team===1?1:0}));
+   if(m.set)NET.set=Object.assign(NET.set,{mode:m.set.mode==='ffa'?'ffa':'teams',bots:!!m.set.bots,botLvl:clamp(m.set.botLvl|0,0,3),stocks:clamp(m.set.stocks|0,1,9),stage:clamp(m.set.stage|0,-1,STAGES.length-1)});
+   const mine=NET.players.find(p=>p.id===NET.myId);if(mine)NET.me.team=mine.team;
+   NET.busy=!!m.busy;
+   if(state!=='guest')uiRefreshOnline();
+  }
   else if(m.t==='start')guestStart(m);
   else if(m.t==='s'&&state==='guest')applySnap(m);
   else if(m.t==='res'&&state==='guest')guestResults(m);
+  else if(m.t==='note'&&m.k==='left')toast(cleanNick(m.nick)+' '+t('playerLeftBot'));
  }
 }
-function clampCh(c){c=c|0;if(c<0||c>=CHARS.length)return 0;return c;}
 
-/* --- oda sahibi --- */
+/* ---------- oda sahibi: maç ---------- */
+function buildSlots(){
+ const S=NET.set,hum=lobbyList(),slots=[];
+ const human=h=>({type:h.id===0?'p1':'remote',pid:h.id,ch:h.ch,pal:h.pal,tag:h.nick,team:h.team});
+ const pool=CHARS.filter(c=>c.id!=='oni');
+ const bot=team=>({type:'cpu',pid:-1,ch:pool[Math.floor(Math.random()*pool.length)].idx,pal:Math.floor(Math.random()*3),lvl:S.botLvl,tag:'Bot',team});
+ if(S.mode==='teams'){
+  for(const team of [0,1]){
+   const mem=hum.filter(h=>h.team===team).slice(0,2);
+   for(const h of mem)slots.push(human(h));
+   if(S.bots)for(let k=mem.length;k<2;k++)slots.push(bot(team));
+  }
+ }else{
+  for(const h of hum.slice(0,MAXP))slots.push(human(Object.assign({},h,{team:0})));
+  if(S.bots)while(slots.length<MAXP)slots.push(bot(0));
+ }
+ slots.forEach((s,i)=>{for(let j=0;j<i;j++)if(slots[j].ch===s.ch&&slots[j].pal===s.pal)s.pal=(s.pal+1)%3;});
+ return slots;
+}
+function canStart(){
+ if(NET.role!=='host')return false;
+ const sl=buildSlots();
+ if(sl.length<2)return false;
+ if(NET.set.mode==='teams')return sl.some(s=>s.team===0)&&sl.some(s=>s.team===1);
+ return true;
+}
 function hostStartMatch(){
- if(NET.role!=='host'||!NET.opp)return;
- const cfg={type:'online',online:true,rules:Object.assign({},NET.rules),stageI:NET.stageI,items:true,
-  slots:[{type:'p1',ch:NET.me.ch,pal:NET.me.pal,tag:NET.me.nick},{type:'remote',ch:NET.opp.ch,pal:NET.opp.pal===NET.me.pal&&NET.opp.ch===NET.me.ch?(NET.opp.pal+1)%3:NET.opp.pal,tag:NET.opp.nick}]};
+ if(!canStart())return;
+ const slots=buildSlots();
+ const cfg={type:'online',online:true,teams:NET.set.mode==='teams',rules:{mode:'stock',stocks:NET.set.stocks,time:3},stageI:NET.set.stage,items:true,slots};
  NET.events=[];NET.evId=0;
  startMatch(cfg);
- nsend({t:'start',stage:match.stage,rules:cfg.rules,slots:cfg.slots.map(s=>({ch:s.ch,pal:s.pal,tag:s.tag}))});
+ nsend({t:'start',stage:match.stage,rules:cfg.rules,teams:cfg.teams,slots:slots.map(s=>({ch:s.ch,pal:s.pal,tag:s.tag,team:s.team,pid:s.pid}))});
+ hostBroadcastLobby();
 }
 function snapshot(){
  const r=v=>Math.round(v),r1=v=>Math.round(v*10)/10;
@@ -1315,25 +1441,29 @@ function snapshot(){
   P:projs.map(p=>[p.type==='bomb'?1:0,r(p.x),r(p.y),r1(p.rot)]),I:items.map(i=>[r(i.x),r(i.y)]),E:NET.events};
 }
 function hostSend(){
- if(NET.role!=='host'||!match||!match.online)return;
+ if(NET.role!=='host'||!match||!match.online||!NET.peers.size)return;
  if(frameN%2===0&&(state==='countdown'||state==='fight'||state==='end'))nsend(snapshot(),true);
 }
 function hostResults(info){
  const w=info.winner?info.winner.i:-1;
- nsend({t:'res',w,st:fighters.map(f=>[f.kos,f.falls,Math.round(f.dmgDone),f.bestCombo])});
+ nsend({t:'res',w,wt:info.winTeam,st:fighters.map(f=>[f.kos,f.falls,Math.round(f.dmgDone),f.bestCombo])});
+ hostBroadcastLobby();
 }
 
-/* --- misafir --- */
+/* ---------- misafir ---------- */
 function guestStart(m){
  initAudio();
- const slots=(m.slots||[]).slice(0,2).map((s,i)=>({type:i===1?'p1':'remote',ch:clampCh(s.ch),pal:clamp(s.pal|0,0,2),tag:i===1?t('you'):cleanNick(s.tag)}));
- if(slots.length<2)return;
- match={type:'online',online:true,guest:true,rules:m.rules||{mode:'stock',stocks:3},stage:clamp(m.stage|0,0,STAGES.length-1),items:true,slots};
+ const raw=(Array.isArray(m.slots)?m.slots:[]).slice(0,MAXP);
+ if(raw.length<2)return;
+ const teams=!!m.teams;
+ const slots=raw.map(s=>{const mine=(s.pid|0)===NET.myId&&s.pid!=null&&s.pid>=0;return{type:mine?'p1':'remote',pid:s.pid|0,ch:clampCh(s.ch),pal:clamp(s.pal|0,0,2),tag:mine?t('you'):cleanNick(s.tag),team:s.team===1?1:0};});
+ match={type:'online',online:true,guest:true,teams,rules:m.rules||{mode:'stock',stocks:3},stage:clamp(m.stage|0,0,STAGES.length-1),items:true,slots};
  setStage(match.stage);
- fighters=slots.map((s,i)=>{const f=mkF(i,s);f.human=i===1;f.remote=i===0;f.ai=false;return f;});
- fighters.forEach((f,i)=>placeSpawn(f,i,2));
+ fighters=slots.map((s,i)=>{const f=mkF(i,s);f.human=s.type==='p1';f.remote=!f.human;f.ai=false;return f;});
+ fighters.forEach((f,i)=>placeSpawn(f,i,fighters.length));
+ NET.myIdx=fighters.findIndex(f=>f.human);
  projs=[];items=[];parts=[];texts=[];kofx=[];NET.lastEv=0;NET.lastSnap=-1;NET.cnt=[0,0,0,0,0];
- state='guest';paused=false;musicStart('fight');uiHide();
+ state='guest';paused=false;DEMO=false;applyVolumes();musicStart('fight');uiStack=[];uiHide();
 }
 function applySnap(s){
  if(!Array.isArray(s.F)||s.q<=NET.lastSnap)return;NET.lastSnap=s.q;
@@ -1365,7 +1495,6 @@ function playEv(e){
 function guestTick(){
  for(const f of fighters){if(f.tx==null)continue;f.x=lerp(f.x,f.tx+f.vx,.5);f.y=lerp(f.y,f.ty+f.vy,.5);}
  stepFx();updCam();
- // girdiyi gönder
  let h=0;ACTIONS.forEach((a,i)=>{if(isHeld(0,a,true))h|=1<<i;});
  const sig=h+'|'+NET.cnt.join(',');
  if(sig!==NET.lastIn||frameN%10===0){NET.lastIn=sig;nsend({t:'in',h,c:NET.cnt},true);}
@@ -1373,17 +1502,22 @@ function guestTick(){
 function guestResults(m){
  const w=m.w>=0?fighters[m.w]:null;
  if(Array.isArray(m.st))m.st.forEach((a,i)=>{const f=fighters[i];if(f&&Array.isArray(a)){f.kos=a[0];f.falls=a[1];f.dmgDone=a[2];f.bestCombo=a[3];}});
- if(w&&w.i===1)unlockAch('online');
+ const me=fighters[NET.myIdx];
+ if(w&&me&&(match.teams?w.team===me.team:w===me))unlockAch('online');
  state='over';musicStart('menu');
- showResults({winner:w,type:'online',guest:true});
+ showResults({winner:w,type:'online',guest:true,winTeam:match.teams&&w?w.team:null});
 }
 function netTick(){
  if(!NET.role)return;
  const now=performance.now();
  if(now-NET.lastTx>1000)nsend({t:'ping'});
- if(NET.role==='host'&&!match&&NET.connected&&frameN%60===0)sendLobby();
- if(NET.connected&&now-NET.lastRx>7000)netPeerLeft();
+ if(NET.role==='host'){
+  if(!inOnlineGame()&&frameN%90===0)hostBroadcastLobby();
+  for(const p of [...NET.peers.values()])if(now-p.lastRx>8000){NATIVE.kick(p.id);hostPeerLeft(p.id);}
+ }else if(NET.connected&&now-NET.lastRx>8000)netHostLost();
 }
+// maç içinde oyuncu ayrılınca misafirlere bildir
+function hostNoteLeft(nick){nsend({t:'note',k:'left',nick});}
 
 /* ---- ui.js ---- */
 /* ===================== MENÜLER ===================== */
@@ -1391,7 +1525,8 @@ const UI=document.getElementById('ui'),TOASTS=document.getElementById('toasts');
 let uiScreen=null,uiArg=null,uiStack=[];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const charOK=c=>!c.locked||isUnlocked(c.id);
-const VS=Object.assign({slots:[{type:'p1',ch:0,pal:0,lvl:2},{type:'cpu',ch:1,pal:0,lvl:2},{type:'off',ch:2,pal:0,lvl:2},{type:'off',ch:3,pal:0,lvl:2}],rules:{mode:'stock',stocks:3,time:3},stageI:-1,items:true},store.get('vs',{}));
+const VS=Object.assign({slots:[{type:'p1',ch:0,pal:0,lvl:2},{type:'cpu',ch:1,pal:0,lvl:2},{type:'off',ch:2,pal:0,lvl:2},{type:'off',ch:3,pal:0,lvl:2}],rules:{mode:'stock',stocks:3,time:3},stageI:-1,items:true,teams:false},store.get('vs',{}));
+VS.slots.forEach((s,i)=>{if(s.team==null)s.team=i<2?0:1;});
 const SG=Object.assign({ch:0,pal:0,lvl:2,stageI:-1},store.get('sg',{}));
 let ARC=null,PATH=null,lastCfg=null;
 if(!charOK(CHARS[SG.ch]||{}))SG.ch=0;
@@ -1454,13 +1589,18 @@ const SCREENS={
  versus:()=>`<div class="panel wide">${hdr(t('versus'))}
   <div class="slots">${VS.slots.map((s,i)=>{
    const c=CHARS[s.ch],lab=s.type==='p1'?t('p1'):s.type==='p2'?t('p2'):s.type==='cpu'?t('cpu'):t('off');
-   return `<div class="slot ${s.type}"><button class="stype" data-act="slotType" data-arg="${i}">${lab}</button>
+   return `<div class="slot ${s.type}" ${VS.teams&&s.type!=='off'?`style="border-color:${TEAMC[s.team]};box-shadow:inset 0 -5px 0 ${TEAMC[s.team]}"`:''}><button class="stype" data-act="slotType" data-arg="${i}">${lab}</button>
+    ${VS.teams&&s.type!=='off'?`<button class="tbtn" data-act="slotTeam" data-arg="${i}" style="background:${TEAMC[s.team]}">${s.team?t('teamBlue'):t('teamRed')} ⇄</button>`:''}
     ${s.type==='off'?`<div class="empty">+</div>`:`<canvas data-por="${s.ch},${s.pal}" width="150" height="160"></canvas>
     <div class="cn"><button data-act="slotCh" data-arg="${i},-1" aria-label="prev">◀</button><b style="color:${c.pal[s.pal]}">${esc(tn(c.n))}</b><button data-act="slotCh" data-arg="${i},1" aria-label="next">▶</button></div>
     <div class="wn">${esc(tn(WEAPONS[c.w].n))}</div>
     <div class="pals">${c.pal.map((p,k)=>`<button class="pd ${k===s.pal?'sel':''}" style="background:${p}" data-act="slotPal" data-arg="${i},${k}" aria-label="${t('color')}"></button>`).join('')}</div>
     ${s.type==='cpu'?`<div class="cn sm"><button data-act="slotLvl" data-arg="${i},-1">◀</button><b>${lvlName(s.lvl)}</b><button data-act="slotLvl" data-arg="${i},1">▶</button></div>`:''}`}
    </div>`;}).join('')}</div>
+  <div class="rules">
+   <div class="seg"><span>${t('teams')}</span><button class="${!VS.teams?'sel':''}" data-act="vsTeams" data-arg="0">${t('ffa')}</button><button class="${VS.teams?'sel':''}" data-act="vsTeams" data-arg="1">${t('t2v2')}</button></div>
+   <button class="ms" data-act="vsPreset" data-arg="p2">${t('preset2v2')}</button><button class="ms" data-act="vsPreset" data-arg="bot">${t('preset2v2b')}</button>
+  </div>
   <div class="rules">
    <div class="seg"><button class="${VS.rules.mode==='stock'?'sel':''}" data-act="vsMode" data-arg="stock">${t('ruleStock')}</button><button class="${VS.rules.mode==='time'?'sel':''}" data-act="vsMode" data-arg="time">${t('ruleTime')}</button></div>
    ${VS.rules.mode==='stock'?stepper(t('stocks'),VS.rules.stocks,'vsNum','stocks'):stepper(t('time'),VS.rules.time+' '+t('min'),'vsNum','time')}
@@ -1500,10 +1640,11 @@ const SCREENS={
     <div class="cols2">
      <div class="box"><h3>Steam</h3>
       ${st==null?`<p class="muted">${t('connecting')}</p>`:st.ok?`<p class="muted">${esc(st.name)}${st.appId===480?' · test AppID 480':''}</p>
-       <button class="go sm" data-act="steamHost">${LANG==='en'?'Create lobby & invite':'Lobi kur ve arkadaş davet et'}</button>
+       <button class="go" data-act="netQuick">${t('quick')}</button><p class="muted sm">${t('quickD')}</p>
+       <div class="row" style="margin-top:6px"><button class="ms" data-act="steamHost" data-arg="0">${t('friendsRoom')}</button><button class="ms" data-act="steamHost" data-arg="1">${t('publicRoom')}</button></div>
        <div class="lbl">${t('openRooms')} <button class="ms" data-act="steamList">↻</button></div>
-       ${(NET.lobbies||[]).length?NET.lobbies.map(l=>`<button class="ms row" data-act="steamJoin" data-arg="${esc(l.id)}">${esc(l.name)} (${l.n}/2) · ${t('joinRoom')}</button>`).join(''):`<p class="muted">${t('noRooms')}</p>`}`
-       :`<p class="muted">${LANG==='en'?'Steam is not running. Start Steam to play online with friends, or use IP below.':'Steam açık değil. Arkadaşlarınla oynamak için Steam’i aç ya da IP ile bağlan.'}</p>`}
+       ${(NET.lobbies||[]).filter(l=>l.v==='2').length?NET.lobbies.filter(l=>l.v==='2').map(l=>`<button class="ms row" data-act="steamJoin" data-arg="${esc(l.id)}" ${l.n>=(l.max||4)?'disabled':''}>${esc(l.name)} · ${l.mode==='ffa'?t('ffa'):t('t2v2')} · ${l.n}/${l.max||4}${l.busy?' · ⚔':''}</button>`).join(''):`<p class="muted">${t('noRooms')}</p>`}`
+       :`<p class="muted">${LANG==='en'?'Steam is not running. Start Steam to play online, or use IP.':'Steam açık değil. Online oynamak için Steam’i aç ya da IP ile bağlan.'}</p>`}
      </div>
      <div class="box"><h3>${LANG==='en'?'Direct IP / LAN':'IP ile / yerel ağ'}</h3>
       <button class="go sm" data-act="lanHost">${t('createRoom')} (port ${NET.port})</button>
@@ -1513,22 +1654,35 @@ const SCREENS={
      </div>
     </div><p class="muted sm">${t('onlineNote')}</p></div>`;
   }
-  const host=NET.role==='host',me=CHARS[NET.me.ch],op=NET.opp;
-  return `<div class="panel wide"><div class="hd"><button class="bk" data-act="netLeave" data-back>← ${t('leave')}</button><h2>${t('online')} · ${host?t('host'):t('guest')}</h2></div>
+  const host=NET.role==='host',S=NET.set,P=NET.players.length?NET.players:lobbyList(),me=CHARS[NET.me.ch];
+  const seat=p=>p?`<div class="seat ${p.id===NET.myId?'me':''}"><canvas data-por="${p.ch},${p.pal}" width="64" height="68"></canvas><div><b>${esc(p.nick)}${p.id===NET.myId?' ('+t('you')+')':''}${p.id===0?' 👑':''}</b><span>${esc(tn(CHARS[p.ch].n))}</span></div></div>`
+   :`<div class="seat open">${S.bots?'🤖 '+t('botSeat')+' · '+lvlName(S.botLvl):t('emptySeat')}</div>`;
+  let body;
+  if(S.mode==='teams'){
+   body=`<div class="cols2 teams">${[0,1].map(tm=>{const mem=P.filter(p=>p.team===tm);
+    return `<div class="box tcol" style="border-color:${TEAMC[tm]}"><h3 style="color:${TEAMC[tm]}">${tm?t('teamBlue'):t('teamRed')}</h3>${seat(mem[0])}${seat(mem[1])}
+     ${NET.me.team!==tm&&mem.length<2?`<button class="ms" data-act="netTeam" data-arg="${tm}">${t('joinTeam')}</button>`:''}</div>`;}).join('')}</div>
+    <p class="muted sm">${t('teamTip')}</p>`;
+  }else{
+   body=`<div class="box">${[0,1,2,3].map(k=>seat(P[k])).join('')}</div>`;
+  }
+  return `<div class="panel wide"><div class="hd"><button class="bk" data-act="netLeave" data-back>← ${t('leave')}</button><h2>${t('online')} · ${P.length}/4</h2></div>
    ${NET.status?`<p class="warn">${esc(NET.status)}</p>`:''}
-   ${host&&!op?`<p>${t('waitGuest')} ${NET.kind==='lan'?`<b class="code">${esc((NET.ips||[]).join('  /  ')||'127.0.0.1')} : ${NET.port}</b>`:`<button class="ms" data-act="steamInvite">${LANG==='en'?'Invite friends':'Arkadaş davet et'}</button>`}</p>`:''}
-   ${!host?`<p class="muted">${t('waitHost')}</p>`:''}
-   <div class="slots two-s">
-    <div class="slot p1"><div class="stype">${t('you')} · ${esc(NET.me.nick)}</div><canvas data-por="${NET.me.ch},${NET.me.pal}" width="150" height="160"></canvas>
-     <div class="cn"><button data-act="netCh" data-arg="-1">◀</button><b style="color:${me.pal[NET.me.pal]}">${esc(tn(me.n))}</b><button data-act="netCh" data-arg="1">▶</button></div>
-     <div class="pals">${me.pal.map((p,k)=>`<button class="pd ${k===NET.me.pal?'sel':''}" style="background:${p}" data-act="netPal" data-arg="${k}"></button>`).join('')}</div></div>
-    <div class="slot ${op?'cpu':'off'}"><div class="stype">${t('opp')}${op?' · '+esc(op.nick):''}</div>${op?`<canvas data-por="${op.ch},${op.pal}" width="150" height="160" class="flip"></canvas><b style="color:${CHARS[op.ch].pal[op.pal]}">${esc(tn(CHARS[op.ch].n))}</b>`:`<div class="empty">…</div>`}</div>
+   ${host?`<p>${NET.kind==='lan'?`${t('waitGuest')} <b class="code">${esc((NET.ips||[]).join('  /  ')||'127.0.0.1')} : ${NET.port}</b>`:`<button class="ms" data-act="steamInvite">${LANG==='en'?'Invite friends':'Arkadaş davet et'}</button> <span class="muted sm">${NET.pub?t('publicRoom'):t('friendsRoom')}</span>`}</p>`
+    :`<p class="muted">${NET.busy?t('inGameWait'):t('waitHost')}</p>`}
+   <div class="rules">
+    <div class="seg"><span>${t('onlineMode')}</span><button class="${S.mode==='teams'?'sel':''}" data-act="netSet" data-arg="mode,teams" ${host?'':'disabled'}>${t('t2v2')}</button><button class="${S.mode==='ffa'?'sel':''}" data-act="netSet" data-arg="mode,ffa" ${host?'':'disabled'}>${t('ffa')}</button></div>
+    <div class="seg"><span>${t('bots')}</span><button class="${S.bots?'sel':''}" data-act="netSet" data-arg="bots,1" ${host?'':'disabled'}>${t('onS')}</button><button class="${!S.bots?'sel':''}" data-act="netSet" data-arg="bots,0" ${host?'':'disabled'}>${t('offS')}</button></div>
+    ${host?stepper(t('botLvl'),lvlName(S.botLvl),'netSet','botLvl')+stepper(t('stocks'),S.stocks,'netSet','stocks'):`<span class="muted">${t('botLvl')}: ${lvlName(S.botLvl)} · ${t('stocks')}: ${S.stocks}</span>`}
    </div>
-   ${host?`<div class="rules">${stepper(t('stocks'),NET.rules.stocks,'netStocks','x')}</div><div class="lbl">${t('stage')}</div>${stageCards(NET.stageI,'netStage')}
-   <div class="row end"><button class="go" data-act="netStart" ${op?'':'disabled'}>${t('fight')}</button></div>`:''}
+   ${body}
+   <div class="mypick"><canvas data-por="${NET.me.ch},${NET.me.pal}" width="90" height="96"></canvas>
+    <div class="cn"><button data-act="netCh" data-arg="-1">◀</button><b style="color:${me.pal[NET.me.pal]}">${esc(tn(me.n))}</b><button data-act="netCh" data-arg="1">▶</button></div>
+    <div class="pals">${me.pal.map((p,k)=>`<button class="pd ${k===NET.me.pal?'sel':''}" style="background:${p}" data-act="netPal" data-arg="${k}"></button>`).join('')}</div></div>
+   ${host?`<div class="lbl">${t('stage')}</div>${stageCards(S.stage,'netStage')}
+   <div class="row end"><button class="go" data-act="netStart" ${canStart()?'':'disabled'}>${t('fight')}</button></div>`:''}
   </div>`;
  },
-
  dojo:()=>{const bal=getXP(),tot=store.get('xpTotal',0);
   return `<div class="panel wide">${hdr('⛩ '+t('dojo'))}
   <div class="xpbar"><b>⭐ ${bal} XP</b><span>${t('rank')}: <b>${esc(rankOf(tot))}</b> · ${t('totalXP')}: ${tot} XP · ${t('pathBest')}: ${store.get('pathBest',0)}</span></div>
@@ -1575,9 +1729,10 @@ const SCREENS={
   if(info.type==='survival'){title=t('survKOs')+': '+info.kos;col='#ff4a3d';}
   else if(info.type==='arcade'){title=info.arcClear?t('arcadeClear'):info.arcWin?t('victory'):t('defeat');col=info.arcWin?'#ffd166':'#ff6b6b';}
   else if(info.type==='path'){title=info.pathWin?(info.boss?'BOSS! '+t('victory'):t('victory')):t('pathOver');col=info.pathWin?'#ffd166':'#ff6b6b';}
+  else if(w&&match.teams){title=(w.team?t('teamBlue'):t('teamRed'))+' '+t('teamWins');col=TEAMC[w.team];}
   else if(w){title=(w.tag&&match.online?w.tag:w.name)+' '+t('wins');col=w.col;}
   else title=t('draw');
-  const rows=fighters.map(f=>`<tr><td><i class="dot" style="background:${f.col}"></i>${esc(fLabel(f))} · ${esc(f.name)}</td><td>${f.kos}</td><td>${f.falls}</td><td>${Math.round(f.dmgDone)}%</td><td>${f.bestCombo}</td></tr>`).join('');
+  const rows=fighters.map(f=>`<tr><td><i class="dot" style="background:${f.ui}"></i>${esc(fLabel(f))} · ${esc(f.name)}</td><td>${f.kos}</td><td>${f.falls}</td><td>${Math.round(f.dmgDone)}%</td><td>${f.bestCombo}</td></tr>`).join('');
   let btns='';
   if(info.type==='versus')btns=`<button class="go" data-act="rematch" autofocus>${t('rematch')}</button><button class="ms" data-act="toSetup" data-arg="versus">${t('changeSetup')}</button>`;
   else if(info.type==='survival')btns=`<button class="go" data-act="rematch" autofocus>${t('retry')}</button><button class="ms" data-act="toSetup" data-arg="survival">${t('changeSetup')}</button>`;
@@ -1611,6 +1766,17 @@ const ACTS={
  slotPal:a=>{const [i,k]=a.split(',').map(Number);VS.slots[i].pal=k;saveVS();uiRefresh();},
  slotLvl:a=>{const [i,d]=a.split(',').map(Number);VS.slots[i].lvl=clamp(VS.slots[i].lvl+d,0,3);saveVS();uiRefresh();},
  vsMode:a=>{VS.rules.mode=a;saveVS();uiRefresh();},
+ vsTeams:a=>{VS.teams=a==='1';saveVS();uiRefresh();},
+ slotTeam:a=>{const s=VS.slots[+a];s.team=s.team?0:1;saveVS();uiRefresh();},
+ vsPreset:a=>{ // hazır 2v2 kurulumları
+  const lv=VS.slots[2].lvl==null?2:VS.slots[2].lvl;
+  VS.teams=true;
+  VS.slots[0]=Object.assign(VS.slots[0],{type:'p1',team:0});
+  VS.slots[1]=Object.assign(VS.slots[1],{type:a==='p2'?'p2':'cpu',team:0,lvl:lv});
+  VS.slots[2]=Object.assign(VS.slots[2],{type:'cpu',team:1,lvl:lv});
+  VS.slots[3]=Object.assign(VS.slots[3],{type:'cpu',team:1,lvl:lv});
+  saveVS();uiRefresh();
+ },
  vsNum:a=>{const [k,d]=a.split(',');const n=+d;if(k==='stocks')VS.rules.stocks=clamp(VS.rules.stocks+n,1,9);else{const opts=[1,2,3,5,7,10],i=opts.indexOf(VS.rules.time);VS.rules.time=opts[clamp((i<0?2:i)+n,0,opts.length-1)];}saveVS();uiRefresh();},
  vsItems:a=>{VS.items=a==='1';saveVS();uiRefresh();},
  vsStage:a=>{VS.stageI=+a;saveVS();uiRefresh();},
@@ -1618,7 +1784,8 @@ const ACTS={
   const slots=VS.slots.map(s=>Object.assign({},s));
   // aynı karakter + renk çakışmasını düzelt
   slots.forEach((s,i)=>{if(s.type==='off')return;for(let j=0;j<i;j++)if(slots[j].type!=='off'&&slots[j].ch===s.ch&&slots[j].pal===s.pal)s.pal=(s.pal+1)%3;});
-  lastCfg={type:'versus',slots,rules:Object.assign({},VS.rules),stageI:VS.stageI,items:VS.items};startMatch(lastCfg);
+  if(VS.teams){const on=slots.filter(s=>s.type!=='off');if(!on.some(s=>s.team===0)||!on.some(s=>s.team===1)){toast(t('needTeams'));return;}}
+  lastCfg={type:'versus',teams:VS.teams,slots,rules:Object.assign({},VS.rules),stageI:VS.stageI,items:VS.items};startMatch(lastCfg);
  },
  sgCh:a=>{SG.ch=+a;SG.pal=0;store.set('sg',SG);uiRefresh();},
  sgPal:a=>{SG.pal=+a;store.set('sg',SG);uiRefresh();},
@@ -1650,7 +1817,11 @@ const ACTS={
  setLang:a=>{SET.lang=LANG=a;saveSet();uiRefresh();},
  bind:a=>{const [p,act,s]=a.split(',');rebind={p:+p,a:act,slot:+s,done:()=>uiRefresh()};uiRefresh();},
  bindReset:a=>{BINDS[+a]=JSON.parse(JSON.stringify(DEF_BINDS[+a]));saveBinds();uiRefresh();},
- steamHost:()=>netSteamHost(),steamInvite:()=>NATIVE&&NATIVE.steamInvite(),
+ steamHost:a=>netSteamHost(a==='1'),netQuick:()=>netQuick(),
+ netTeam:a=>{const tm=+a?1:0;if(NET.role==='host'){if(teamCount(tm,0)>=2)return;NET.me.team=tm;hostBroadcastLobby();}else{NET.me.team=tm;netPick();}uiRefresh();},
+ netSet:a=>{if(NET.role!=='host')return;const [k,v]=a.split(',');const S=NET.set;
+  if(k==='mode')S.mode=v==='ffa'?'ffa':'teams';else if(k==='bots')S.bots=v==='1';else if(k==='botLvl')S.botLvl=clamp(S.botLvl+(+v),0,3);else if(k==='stocks')S.stocks=clamp(S.stocks+(+v),1,9);
+  store.set('netSet',S);hostBroadcastLobby();uiRefresh();},steamInvite:()=>NATIVE&&NATIVE.steamInvite(),
  steamList:()=>{if(!NATIVE)return;NATIVE.steamLobbies().then(l=>{NET.lobbies=l;uiRefreshOnline();});},
  steamJoin:a=>netSteamJoin(a),
  lanHost:()=>netLanHost(),
@@ -1660,12 +1831,11 @@ const ACTS={
  netLobby:()=>{state='menu';paused=false;match=null;fighters=null;startDemo();uiStack=[['title']];uiShow('online');},
  netCh:a=>{NET.me.ch=nextCh(NET.me.ch,+a);NET.me.pal=0;netPick();uiRefresh();},
  netPal:a=>{NET.me.pal=+a;netPick();uiRefresh();},
- netStocks:a=>{NET.rules.stocks=clamp(NET.rules.stocks+(+a.split(',')[1]),1,9);sendLobby();uiRefresh();},
- netStage:a=>{NET.stageI=+a;sendLobby();uiRefresh();},
+ netStage:a=>{NET.set.stage=+a;store.set('netSet',NET.set);hostBroadcastLobby();uiRefresh();},
  netStart:()=>hostStartMatch(),
  netRematch:()=>hostStartMatch()
 };
-function netPick(){if(NET.role==='guest')nsend({t:'pick',ch:NET.me.ch,pal:NET.me.pal});else sendLobby();}
+function netPick(){if(NET.role==='guest')nsend({t:'pick',nick:NET.me.nick,ch:NET.me.ch,pal:NET.me.pal,team:NET.me.team});else hostBroadcastLobby();}
 
 UI.addEventListener('click',e=>{
  const el=e.target.closest('[data-act]');if(!el||el.disabled||!UI.contains(el))return;
