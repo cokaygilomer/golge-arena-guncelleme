@@ -1,6 +1,6 @@
 'use strict';
 {
-const GAME_VERSION = "1.3.0";
+const GAME_VERSION = "1.3.1";
 /* ---- data.js ---- */
 /* ===================== DİL ===================== */
 let LANG='tr';
@@ -13,7 +13,7 @@ const T={
  buy:['Aç','Unlock'],owned:['Açık','Unlocked'],needXP:['XP yetmiyor','Not enough XP'],totalXP:['Toplam kazanılan','Total earned'],rank:['Rütbe','Rank'],
  pathFight:['Dövüş','Fight'],pathOver:['YOL BİTTİ','RUN OVER'],pathRun:['Bu yolda','This run'],pathWins:['zafer','wins'],pathRestart:['Yeni yol','New run'],pathNext:['Sonraki dövüş','Next fight'],pathBest:['En uzun seri','Best streak'],
  startLvl:['Başlangıç zorluğu','Starting difficulty'],pathHint:['Zorluk her 2 zaferde artar. Her 5. dövüş boss: çift XP. Zor rakip = daha çok XP.','Difficulty rises every 2 wins. Every 5th fight is a boss: double XP. Harder rivals = more XP.'],
- updDone:['Oyun güncellendi:','Game updated:'],updNeed:['Yeni sürüm var','New version available'],updNeedD:['Bu güncelleme için oyunu bir kez yeniden indirmen gerekiyor.','This update needs a one-time full download.'],
+ whatsNew:['Yenilikler','What’s new'],updDone:['Oyun güncellendi:','Game updated:'],updNeed:['Yeni sürüm var','New version available'],updNeedD:['Bu güncelleme için oyunu bir kez yeniden indirmen gerekiyor.','This update needs a one-time full download.'],
  packs:['XP paketleri','XP packs'],packsD:['Tüm karakterler oynayarak da açılır. Paketler sadece hızlandırır.','Every fighter can be unlocked by playing. Packs only speed things up.'],
  packBuy:['Steam’de satın al','Buy on Steam'],packOwned:['Alındı','Owned'],packSoon:['Yakında','Coming soon'],packNoSteam:['Steam açık olmalı','Steam must be running'],
  packGot:['XP paketi eklendi','XP pack added'],packWait:['Satın alma Steam’de tamamlanınca XP otomatik eklenir.','XP is added automatically once the purchase completes on Steam.'],
@@ -141,6 +141,23 @@ const STAGES=[
 STAGES.forEach(s=>s.soft.forEach(p=>{p.soft=true;p.bx1=p.x1;p.bx2=p.x2;p.dx=0;}));
 
 /* ===================== BAŞARIMLAR ===================== */
+/* Ana menü ipuçları */
+const TIPS=[
+ ['Ağır saldırıyı basılı tutarak şarj et: tam şarj neredeyse iki kat sert vurur.','Hold heavy to charge it: a full charge hits almost twice as hard.'],
+ ['Havada kaçınma her zıplayışta bir kez kullanılır. Yere değmeden ikinciyi bekleme.','You get one air dodge per airtime. Don’t count on a second before landing.'],
+ ['Duvara doğru basılı tut: yapışırsın ve tekrar zıplayabilirsin.','Hold toward a wall to cling and jump again.'],
+ ['Rakip kenardan dönerken aşağı ağır saldırı onu dikine yere çakar.','Down heavy on a recovering rival spikes them straight down.'],
+ ['Yeşil Engerek’in yan ağır saldırısı rakibi çeker: hemen ardından hafif saldırıyla kombo yap.','Jade Viper’s side heavy pulls rivals in: follow up with a light for a combo.'],
+ ['Demir Pençe ağır saldırı hazırlarken geri itilmez. Ona karşı kaçın, sonra cezalandır.','Iron Claw can’t be knocked back while winding up. Dodge, then punish.'],
+ ['Ninja Yolu’nda her 5. dövüş boss: kazanırsan çift XP alırsın.','Every 5th Ninja Path fight is a boss worth double XP.'],
+ ['Bombayı alınca Fırlat tuşuyla yay çizerek atarsın.','Pick up a bomb and press Throw to lob it in an arc.'],
+ ['Süzülen platformda aşağı basılı tutarsan içinden aşağı inersin.','Hold down on a floating platform to drop through it.'],
+ ['Hasar yüzdesi yükseldikçe daha uzağa uçarsın. 100%’den sonra dikkatli ol.','The higher your %, the farther you fly. Be careful past 100%.']
+];
+/* Güncelleme notları: oyun bu sürüme güncellenince "Yenilikler" olarak gösterilir */
+const NOTES={
+ '1.3.1':['Ana menüde her açılışta yeni bir ipucu','A new tip on the main menu every launch','Güncellemeden sonra yenilikler gösteriliyor','What’s new is shown after an update']
+};
 const ACH=[
  {id:'win1',n:['İlk kan','First blood'],d:['İlk maçını kazan','Win your first match']},
  {id:'hard',n:['Çelik irade','Steel will'],d:['Zor bilgisayarı yen','Beat a Hard CPU']},
@@ -1430,6 +1447,7 @@ const SCREENS={
    ${[['versus','versusD'],['path','pathD'],['arcade','arcadeD'],['survival','survivalD'],['training','trainingD'],['online','onlineD']].map(([k,d])=>`<button class="mb" data-act="go" data-arg="${k}"><b>${t(k)}</b><span>${t(d)}</span></button>`).join('')}
    <div class="mrow"><button class="ms dj" data-act="go" data-arg="dojo">⛩ ${t('dojo')}</button>${['howto','controls','settings','achievements'].map(k=>`<button class="ms" data-act="go" data-arg="${k}">${t(k)}</button>`).join('')}${NATIVE?`<button class="ms quit" data-act="quit">${t('quit')}</button>`:''}</div>
   </nav>
+  <p class="tip">💡 ${esc(tn(TIP))}</p>
   <div class="foot"><span class="xpb">⭐ ${getXP()} XP · ${esc(rankOf(store.get('xpTotal',0)))}</span><span>v${GAME_VERSION}</span>${UPD.need?`<button class="ms upd" data-act="openPage">⬇ ${t('updNeed')} v${esc(UPD.need)}</button>`:''}<button class="ms" data-act="lang">${LANG==='tr'?'English':'Türkçe'}</button></div>
  </div>`,
 
@@ -1676,7 +1694,8 @@ function startArcadeFight(){
 }
 /* ---------- güncelleme bildirimi ---------- */
 const UPD=(()=>{const q=new URLSearchParams(location.search);return {done:q.get('updated'),need:q.get('needFull'),page:q.get('page')||''};})();
-if(UPD.done)setTimeout(()=>toast(t('updDone')+' v'+UPD.done),900);
+if(UPD.done)setTimeout(()=>{toast(t('updDone')+' v'+UPD.done);const n=NOTES[UPD.done];if(n)for(let i=0;i<n.length;i+=2)setTimeout(()=>toast('✨ '+t('whatsNew'),LANG==='en'?n[i+1]:n[i]),700*(i/2+1));},900);
+const TIP=TIPS[Math.floor(Math.random()*TIPS.length)];
 if(UPD.need)setTimeout(()=>toast(t('updNeed')+' v'+UPD.need,t('updNeedD')),900);
 
 /* ---------- XP paketleri (Steam DLC) ---------- */

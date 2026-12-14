@@ -1,7 +1,7 @@
 {
- "version": "1.3.0",
+ "version": "1.3.1",
  "minShell": 1,
- "date": "2026-12-14T19:29:41.404Z",
+ "date": "2026-12-14T19:33:35.439Z",
  "page": "https://github.com/cokaygilomer/golge-arena-guncelleme/releases/latest",
  "files": [
   {
@@ -56,17 +56,17 @@
   },
   {
    "path": "game.js",
-   "sha256": "c8e4635d7b1662bbcda8d8af2e6da110441416c2a97958c50886fcc75178f853",
-   "size": 122767
+   "sha256": "5f3ae1204a631e9b3eefa8300831fdec60fab4d0e9accd01177de3b214872de2",
+   "size": 124890
   },
   {
    "path": "index.html",
-   "sha256": "3573c1ab4c41a73f03597c45259cb5e065c0a66e9e7ea049823990f61cbb6d54",
-   "size": 12481
+   "sha256": "2b5b57e253c64d10f9c1aa2acaf2f054e31731dc11c33df8f0388866aa61a1b4",
+   "size": 12644
   },
   {
    "path": "version.json",
-   "sha256": "40e2497240f20d5a2503c8878608960b1205cdcb92c8612f80c9e5ffeec23bc7",
+   "sha256": "072b778dd13066b03d48540eea347ba8bded43f0adb7c0cfaeb8abc9c7b94d1a",
    "size": 19
   }
  ]
