@@ -1,6 +1,6 @@
 'use strict';
 {
-const GAME_VERSION = "1.4.1";
+const GAME_VERSION = "1.4.2";
 /* ---- data.js ---- */
 /* ===================== DİL ===================== */
 let LANG='tr';
@@ -165,6 +165,7 @@ const TIPS=[
 ];
 /* Güncelleme notları: oyun bu sürüme güncellenince "Yenilikler" olarak gösterilir */
 const NOTES={
+ '1.4.2':['Online ekranı artık Steam bağlantısını kendisi yeniliyor','Online screen now refreshes the Steam connection','Steam bağlanamazsa nedeni ve Tekrar dene düğmesi gösteriliyor','Shows the reason and a Try again button if Steam fails'],
  '1.4.1':['Steam daveti düzeltildi: daveti kabul eden arkadaşın artık odaya giriyor','Steam invites fixed: friends who accept now join the room','Farklı sürüm kullananlar için uyarı','Warning when versions differ'],
  '1.4.0':['YENİ: 2v2 takım modu! Hızlı Dövüş’te arkadaşınla botlara karşı','NEW: 2v2 teams! Team up with a friend vs bots in Versus','Online artık 4 kişilik: arkadaşınla takım ol, boş yerleri botlar doldursun','Online now has 4 players: team up, bots fill empty seats','Hızlı eşleşme ve herkese açık odalar (Steam)','Quick match and public rooms (Steam)'],
  '1.3.1':['Ana menüde her açılışta yeni bir ipucu','A new tip on the main menu every launch','Güncellemeden sonra yenilikler gösteriliyor','What’s new is shown after an update']
@@ -1286,6 +1287,19 @@ if(NATIVE){
  setTimeout(()=>NB.invoke('steam:bootJoin').then(id=>{if(id)acceptInvite(id);}).catch(()=>{}),800);
 }
 
+/* ---------- Steam durumu ---------- */
+// Online ekranı açıkken Steam bilgisi yoksa/başarısızsa tekrar sorulur; cevap gelmezse 5 sn sonra hata gösterilir
+let steamAsk=0,steamBusy=false;
+function steamCheck(force){
+ if(!NATIVE||steamBusy)return;
+ if(!force&&NET.steam&&NET.steam.ok)return;
+ const now=performance.now();if(!force&&now-steamAsk<4000)return;
+ steamAsk=now;steamBusy=true;
+ let done=false;
+ const fin=r=>{if(done)return;done=true;steamBusy=false;const was=NET.steam&&NET.steam.ok;NET.steam=r;uiRefreshOnline();if(r.ok&&(!was||force))ACTS.steamList();};
+ setTimeout(()=>fin({ok:false,err:'zaman aşımı'}),5000);
+ NATIVE.steamInfo().then(r=>fin(r&&typeof r==='object'?r:{ok:false,err:'?'})).catch(e=>fin({ok:false,err:String(e&&e.message||e)}));
+}
 /* ---------- bağlantı kurma ---------- */
 // Steam daveti kabul edildi: ne yapıyorsak bırak, Online ekranına geç ve odaya gir
 function acceptInvite(id){
@@ -1648,7 +1662,7 @@ const SCREENS={
  online:()=>{
   if(!NATIVE)return `<div class="panel">${hdr(t('online'))}<p>${t('onlineNA')}</p></div>`;
   if(!NET.role){
-   const st=NET.steam;
+   const st=NET.steam;steamCheck(false);
    return `<div class="panel wide">${hdr(t('online'))}
     <div class="stp"><span>${t('nick')}</span><input id="nick" data-inp="nick" maxlength="16" value="${esc(NET.me.nick)}"></div>
     ${NET.status?`<p class="warn">${esc(NET.status)}</p>`:''}
@@ -1659,7 +1673,7 @@ const SCREENS={
        <div class="row" style="margin-top:6px"><button class="ms" data-act="steamHost" data-arg="0">${t('friendsRoom')}</button><button class="ms" data-act="steamHost" data-arg="1">${t('publicRoom')}</button></div>
        <div class="lbl">${t('openRooms')} <button class="ms" data-act="steamList">↻</button></div>
        ${(NET.lobbies||[]).filter(l=>l.v==='2').length?NET.lobbies.filter(l=>l.v==='2').map(l=>`<button class="ms row" data-act="steamJoin" data-arg="${esc(l.id)}" ${l.n>=(l.max||4)?'disabled':''}>${esc(l.name)} · ${l.mode==='ffa'?t('ffa'):t('t2v2')} · ${l.n}/${l.max||4}${l.busy?' · ⚔':''}</button>`).join(''):`<p class="muted">${t('noRooms')}</p>`}`
-       :`<p class="muted">${LANG==='en'?'Steam is not running. Start Steam to play online, or use IP.':'Steam açık değil. Online oynamak için Steam’i aç ya da IP ile bağlan.'}</p>`}
+       :`<p class="muted">${LANG==='en'?'Could not connect to Steam. Make sure Steam is open and you are logged in, then restart the game.':'Steam’e bağlanılamadı. Steam’in açık ve hesabına girişli olduğundan emin ol, sonra oyunu kapatıp yeniden aç.'}</p>${st.err?`<p class="muted sm">(${esc(String(st.err).slice(0,140))})</p>`:''}<button class="ms" data-act="steamRetry">↻ ${LANG==='en'?'Try again':'Tekrar dene'}</button>`}
      </div>
      <div class="box"><h3>${LANG==='en'?'Direct IP / LAN':'IP ile / yerel ağ'}</h3>
       <button class="go sm" data-act="lanHost">${t('createRoom')} (port ${NET.port})</button>
@@ -1770,7 +1784,7 @@ const SCREENS={
 /* ---------- eylemler ---------- */
 function saveVS(){store.set('vs',VS);}
 const ACTS={
- go:a=>{if(a==='dojo')refreshPacks();if(a==='path'||a==='arcade'||a==='survival'||a==='training')go('single',a);else{go(a);if(a==='online'&&NATIVE){NATIVE.steamInfo().then(r=>{NET.steam=r;uiRefreshOnline();if(r.ok)ACTS.steamList();});}}},
+ go:a=>{if(a==='dojo')refreshPacks();if(a==='path'||a==='arcade'||a==='survival'||a==='training')go('single',a);else{go(a);if(a==='online')steamCheck(true);}},
  back:()=>{SFX.uiBack();rebind=null;if(uiScreen==='single'||uiScreen==='versus'){}back();},
  quit:()=>{if(NATIVE)NATIVE.quit();},
  lang:()=>{SET.lang=LANG=LANG==='tr'?'en':'tr';saveSet();uiRefresh();},
@@ -1837,6 +1851,7 @@ const ACTS={
  netSet:a=>{if(NET.role!=='host')return;const [k,v]=a.split(',');const S=NET.set;
   if(k==='mode')S.mode=v==='ffa'?'ffa':'teams';else if(k==='bots')S.bots=v==='1';else if(k==='botLvl')S.botLvl=clamp(S.botLvl+(+v),0,3);else if(k==='stocks')S.stocks=clamp(S.stocks+(+v),1,9);
   store.set('netSet',S);hostBroadcastLobby();uiRefresh();},steamInvite:()=>NATIVE&&NATIVE.steamInvite(),
+ steamRetry:()=>{NET.steam=null;uiRefreshOnline();steamCheck(true);},
  steamList:()=>{if(!NATIVE)return;NATIVE.steamLobbies().then(l=>{NET.lobbies=l;uiRefreshOnline();});},
  steamJoin:a=>netSteamJoin(a),
  lanHost:()=>netLanHost(),
