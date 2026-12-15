@@ -98,8 +98,25 @@ module.exports = function install({ ipcMain, steam, steamworks, steamErr, toR })
     peers.set(p.id, p); toR('net:status', { ev: 'joined', id: p.id });
     return p;
   }
+  // Lobiye yeni girenin paketleri, Steam üye listesini güncelleyene kadar bekletilir (en fazla 15 sn)
+  const pending = new Map(); // sidKey → { sid, msgs:[], t }
+  let lastPendCheck = 0;
+  function flushPending(force) {
+    if (!pending.size || role !== 'host') return;
+    const now = Date.now();
+    if (!force && now - lastPendCheck < 200) return;
+    lastPendCheck = now;
+    for (const [k, q] of [...pending]) {
+      if (isMember(q.sid)) {
+        pending.delete(k);
+        const p = steamAddGuest(q.sid);
+        if (p) for (const m of q.msgs) toR('net:msg', { from: p.id, data: m });
+      } else if (now - q.t > 15000) pending.delete(k);
+    }
+  }
   function startSteamPoll() {
     if (pollT) clearInterval(pollT);
+    pending.clear();
     pollT = setInterval(() => {
       if (!steam) return;
       let n;
@@ -107,21 +124,32 @@ module.exports = function install({ ipcMain, steam, steamworks, steamErr, toR })
         while ((n = steam.networking.isP2PPacketAvailable()) > 0) {
           const pk = steam.networking.readP2PPacket(n);
           const sid = pk.steamId.steamId64;
+          const data = pk.data.toString('utf8');
           let p = peerBySid(sid);
-          if (!p && role === 'host' && isMember(sid)) p = steamAddGuest(sid);
-          if (p) toR('net:msg', { from: p.id, data: pk.data.toString('utf8') });
+          if (!p && role === 'host') {
+            if (isMember(sid)) p = steamAddGuest(sid);
+            else {
+              const k = sidKey(sid);
+              const q = pending.get(k) || { sid, msgs: [], t: Date.now() };
+              if (q.msgs.length < 50) q.msgs.push(data);
+              pending.set(k, q);
+            }
+          }
+          if (p) toR('net:msg', { from: p.id, data });
         }
+        flushPending(false);
       } catch (err) {}
     }, 4);
   }
   if (steam) {
     const C = steamworks.SteamCallback;
     steam.callback.register(C.P2PSessionRequest, v => {
-      // Yalnızca lobimizdeki oyunculardan gelen bağlantıları kabul et
-      if (mode === 'steam' && (isMember(v.remote) || peerBySid(v.remote))) { try { steam.networking.acceptP2PSession(v.remote); } catch (e) {} }
+      // Steam'deyken bağlantıyı kabul et; oyuna yalnızca lobi üyelerinin mesajları alınır (bkz. pending)
+      if (mode === 'steam') { try { steam.networking.acceptP2PSession(v.remote); } catch (e) {} }
     });
     steam.callback.register(C.LobbyChatUpdate, v => {
-      if (!lobby || sidKey(v.lobby) !== sidKey(lobby.id) || v.member_state_change === 0) return;
+      if (!lobby || sidKey(v.lobby) !== sidKey(lobby.id)) return;
+      if (v.member_state_change === 0) { flushPending(true); return; }
       const p = peerBySid(v.user_changed);
       if (p) { peers.delete(p.id); toR('net:status', { ev: 'left', id: p.id }); }
     });
@@ -162,6 +190,8 @@ module.exports = function install({ ipcMain, steam, steamworks, steamErr, toR })
     try {
       closeAll();
       lobby = await steam.matchmaking.joinLobby(BigInt(id));
+      const lv = lobby.getData('v') || '1';
+      if (lv !== '2') { try { lobby.leave(); } catch (e) {} lobby = null; return { ok: false, err: 'VERSION', v: lv }; }
       mode = 'steam'; role = 'guest';
       const sid = lobby.getOwner().steamId64;
       peers.set(0, { id: 0, sid });
@@ -170,6 +200,12 @@ module.exports = function install({ ipcMain, steam, steamworks, steamErr, toR })
       return { ok: true };
     } catch (err) { return { ok: false, err: String(err.message || err) }; }
   });
+
+  // Oyun Steam davetiyle açıldıysa: +connect_lobby <id>
+  let bootLobby = null;
+  { const i = process.argv.indexOf('+connect_lobby'); if (i >= 0 && /^\d{5,25}$/.test(process.argv[i + 1] || '')) bootLobby = process.argv[i + 1]; }
+  try { ipcMain.removeHandler('steam:bootJoin'); } catch (e) {}
+  ipcMain.handle('steam:bootJoin', () => { const id = bootLobby; bootLobby = null; return id; });
 
   return { closeAll };
 };

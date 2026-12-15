@@ -1,6 +1,6 @@
 'use strict';
 {
-const GAME_VERSION = "1.4.0";
+const GAME_VERSION = "1.4.1";
 /* ---- data.js ---- */
 /* ===================== DİL ===================== */
 let LANG='tr';
@@ -13,6 +13,8 @@ const T={
  buy:['Aç','Unlock'],owned:['Açık','Unlocked'],needXP:['XP yetmiyor','Not enough XP'],totalXP:['Toplam kazanılan','Total earned'],rank:['Rütbe','Rank'],
  pathFight:['Dövüş','Fight'],pathOver:['YOL BİTTİ','RUN OVER'],pathRun:['Bu yolda','This run'],pathWins:['zafer','wins'],pathRestart:['Yeni yol','New run'],pathNext:['Sonraki dövüş','Next fight'],pathBest:['En uzun seri','Best streak'],
  startLvl:['Başlangıç zorluğu','Starting difficulty'],pathHint:['Zorluk her 2 zaferde artar. Her 5. dövüş boss: çift XP. Zor rakip = daha çok XP.','Difficulty rises every 2 wins. Every 5th fight is a boss: double XP. Harder rivals = more XP.'],
+ inviteJoin:['Davet kabul edildi, odaya giriliyor…','Invite accepted, joining…'],verMismatch:['Oda sahibinin oyunu farklı sürümde. İkiniz de oyunu son sürüme güncelleyin (ana menüde v1.4.x yazmalı).','The host runs a different version. Both of you should update (main menu should show v1.4.x).'],
+ verOld:['eski sürüm kullanıyor, oyunu güncellemeli','is on an old version and must update'],
  searching:['Oda aranıyor…','Searching for a room…'],roomFull:['Oda dolu','Room is full'],playerJoined:['odaya katıldı','joined'],playerLeft:['ayrıldı','left'],playerLeftBot:['ayrıldı, yerine bot geçti','left, a bot took over'],
  quick:['⚡ Hızlı eşleşme (2v2)','⚡ Quick match (2v2)'],quickD:['Boş yeri olan bir 2v2 odasına girersin; yoksa oda kurulur ve gelenleri beklersin (boş yerlerde botlar oynar).','Joins an open 2v2 room, or creates one and waits (bots fill empty seats).'],
  friendsRoom:['Arkadaşlarla oda kur','Create friends room'],publicRoom:['Herkese açık oda kur','Create public room'],bots:['Boş yerlere bot','Bots fill seats'],botLvl:['Bot zorluğu','Bot difficulty'],
@@ -163,6 +165,7 @@ const TIPS=[
 ];
 /* Güncelleme notları: oyun bu sürüme güncellenince "Yenilikler" olarak gösterilir */
 const NOTES={
+ '1.4.1':['Steam daveti düzeltildi: daveti kabul eden arkadaşın artık odaya giriyor','Steam invites fixed: friends who accept now join the room','Farklı sürüm kullananlar için uyarı','Warning when versions differ'],
  '1.4.0':['YENİ: 2v2 takım modu! Hızlı Dövüş’te arkadaşınla botlara karşı','NEW: 2v2 teams! Team up with a friend vs bots in Versus','Online artık 4 kişilik: arkadaşınla takım ol, boş yerleri botlar doldursun','Online now has 4 players: team up, bots fill empty seats','Hızlı eşleşme ve herkese açık odalar (Steam)','Quick match and public rooms (Steam)'],
  '1.3.1':['Ana menüde her açılışta yeni bir ipucu','A new tip on the main menu every launch','Güncellemeden sonra yenilikler gösteriliyor','What’s new is shown after an update']
 };
@@ -1279,10 +1282,20 @@ if(NATIVE){
   if(s.ev==='joined'&&NET.role==='host')hostPeerJoined(s.id|0);
   if(s.ev==='left'){if(NET.role==='host')hostPeerLeft(s.id|0);else netHostLost();}
  });
- NATIVE.onSteamJoinReq(id=>{if(!inOnlineGame()&&state!=='fight'&&state!=='countdown')netSteamJoin(id);});
+ NATIVE.onSteamJoinReq(id=>acceptInvite(id));
+ setTimeout(()=>NB.invoke('steam:bootJoin').then(id=>{if(id)acceptInvite(id);}).catch(()=>{}),800);
 }
 
 /* ---------- bağlantı kurma ---------- */
+// Steam daveti kabul edildi: ne yapıyorsak bırak, Online ekranına geç ve odaya gir
+function acceptInvite(id){
+ if(NET.role==='guest'&&NET.connected&&NET.joinedLobby===String(id))return;
+ if(NET.role)netLeave();
+ if(match&&state!=='menu'){state='menu';paused=false;fighters=null;match=null;startDemo();}
+ uiStack=[['title']];uiShow('online');
+ toast(t('inviteJoin'));
+ netSteamJoin(id);
+}
 function lobbyData(){return{mode:NET.set.mode,n:String(1+NET.peers.size),busy:NET.busy?'1':'0'};}
 async function netLanHost(){
  netReset();NET.status=t('connecting');uiRefreshOnline();
@@ -1307,7 +1320,8 @@ async function netSteamHost(pub){
 async function netSteamJoin(id){
  netReset();NET.status=t('connecting');uiRefreshOnline();
  const r=await NATIVE.steamJoin(id);
- if(!r.ok){NET.status='Steam: '+r.err;uiRefreshOnline();return;}
+ if(!r.ok){NET.status=r.err==='VERSION'?t('verMismatch'):'Steam: '+r.err;uiRefreshOnline();return;}
+ NET.joinedLobby=String(id);
  NET.role='guest';NET.kind='steam';NET.connected=true;NET.lastRx=performance.now();NET.status='';sendHello();uiRefreshOnline();
 }
 // Hızlı eşleşme: boş yeri olan herkese açık bir 2v2 odasına katıl, yoksa yenisini kur
@@ -1366,6 +1380,7 @@ function onNetMsg(m,from){
   const p=NET.peers.get(from);if(!p)return;
   p.lastRx=performance.now();
   if(m.t==='bye'){NATIVE.kick(from);hostPeerLeft(from);return;}
+  if(m.t==='hello'&&!(m.v>=2)){toast(cleanNick(m.nick)+': '+t('verOld'));nsend({t:'bye'},false,from);setTimeout(()=>NATIVE.kick(from),300);NET.peers.delete(from);return;}
   if(m.t==='hello'||m.t==='pick'){
    p.nick=cleanNick(m.nick);p.ch=clampCh(m.ch);p.pal=clamp(m.pal|0,0,2);
    let team=m.team===1?1:0;
